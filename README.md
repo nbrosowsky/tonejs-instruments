@@ -10,33 +10,54 @@ This code produces a SampleLibrary object with all the info about the samples an
 
 ##### [DEMO (four random instruments)](https://nbrosowsky.github.io/tonejs-instruments/demo-min.html)
 
+## Compatibility
+
+Works with Tone.js **14.7 and later, including 15.x** (tested with 14.7.77, 15.0.4 and 15.1.22).
+Tone.js 15.1 no longer understands file names like `A4.[mp3|ogg]`, so the loader now picks the extension itself before handing the files to Tone.
+
 ## Basic Usage
 
 You can load instrument samples by calling SampleLibrary.load() and passing an object with the settings. 
-Only the "instrument" setting is necessary to load an instrument. By default, instruments are not automatically connected to the master out.
+Only the "instrument" setting is necessary to load an instrument. By default, instruments are not automatically connected to the speakers.
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script>
+<script src="Tonejs-Instruments.js"></script>
+```
 
 ```javascript
-// passing a single instrument name loads one instrument and returns the tone.js object
+// passing a single instrument name loads one instrument and returns a Tone.Sampler
 var piano = SampleLibrary.load({
   instruments: "piano"
   });
-  
- piano.toMaster();
- piano.triggerAttack("A3");
 
 // passing an array of instrument names will load all the instruments listed returning a new object, 
-// each property a tone.js object
+// each property a Tone.Sampler
 var instruments = SampleLibrary.load({
   instruments: ["piano","harmonium","violin"]
   });
 
-// waits for instrument sound files to load from /samples/
-Tone.Buffer.on('load', function() {
-     // play instrument sound
-     instruments['piano'].toMaster();
-     instruments['piano'].triggerAttack("A3");
+// waits for every sound file to load from /samples/
+Tone.loaded().then(function() {
+     instruments['piano'].toDestination();
      });
 
+// browsers only start audio after a click or key press
+document.querySelector('button').addEventListener('click', async function() {
+     await Tone.start();
+     instruments['piano'].triggerAttackRelease("A3", 1);
+     });
+
+```
+
+Each instrument also accepts `onload` and `onerror` callbacks:
+
+```javascript
+var cello = SampleLibrary.load({
+  instruments: "cello",
+  onload: function() { console.log("cello ready") },
+  onerror: function(e) { console.error(e) }
+  });
 ```
 
 ## Optional arguments
@@ -65,6 +86,8 @@ Reduce the number of samples loaded
 // If > 16 samples, it loads every second
 // If > 32 samples, it loads every fourth
 // If > 48 samples, it loads every sixth
+// (counted from the lowest note up; the highest note is always kept, and Tone.Sampler
+// pitch-shifts the nearest sample to fill the gaps)
 
 var piano = SampleLibrary.load({
   instruments: "piano",
@@ -89,6 +112,7 @@ Included instruments:
 - french-horn
 - guitar-acoustic
 - guitar-electric
+- guitar-nylon
 - harmonium
 - harp
 - organ

@@ -1,126 +1,92 @@
 /**
 * @fileoverview A sample library and quick-loader for tone.js
 *
+* Works with Tone.js 14.7 and later, including 15.x.
+*
 * @author N.P. Brosowsky (nbrosowsky@gmail.com)
 * https://github.com/nbrosowsky/tonejs-instruments
 */
 
 var SampleLibrary = {
     minify: false,
-    ext: '.[mp3|ogg]', // use setExt to change the extensions on all files // do not change this variable //
+    // File extension(s) of the samples. Several extensions in brackets are tried in order
+    // and the first one the browser can play is used, e.g. '.[mp3|ogg]' or '.[wav|mp3|ogg]'.
+    // The library picks the extension itself, because Tone.js 15.1 stopped doing it.
+    ext: '.[mp3|ogg]',
     baseUrl: '/samples/',
     list: ['bass-electric','bassoon','cello','clarinet','contrabass','flute','french-horn','guitar-acoustic','guitar-electric','guitar-nylon', 'harmonium','harp','organ','piano','saxophone','trombone','trumpet','tuba','violin','xylophone'],
     onload: null,
+    onerror: null,
 
+    // the extension every file name in the note maps below is written with
+    _mapExt: '.[mp3|ogg]',
+
+    // kept for backwards compatibility: sets the default extension for later load() calls
     setExt: function (newExt) {
-        var i
-        for (i = 0; i <= this.list.length - 1; i++) {
-            for (var property in this[this.list[i]]) {
-
-                this[this.list[i]][property] = this[this.list[i]][property].replace(this.ext, newExt)
-            }
-
-
-        }
         this.ext = newExt;
         return console.log("sample extensions set to " + this.ext)
     },
 
+    // '.[mp3|ogg]' -> '.mp3' (or '.ogg' if the browser can't play mp3); '.wav' -> '.wav'
+    _pickExt: function (ext) {
+        var m = ext.match(/^(\.?)\[(.+)\]$/);
+        if (!m) return ext;
+        var options = m[2].split('|');
+        var audio = typeof document !== 'undefined' ? document.createElement('audio') : null;
+        var types = { mp3: 'audio/mpeg', ogg: 'audio/ogg; codecs="vorbis"', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm' };
+        for (var i = 0; i < options.length; i++) {
+            var type = types[options[i]] || 'audio/' + options[i];
+            if (!audio || audio.canPlayType(type) !== '') return '.' + options[i];
+        }
+        return '.' + options[0];
+    },
+
+    _midi: function (note) {
+        var m = note.match(/^([A-G])(#?)(-?\d)$/);
+        return { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0) + 12 * (Number(m[3]) + 1);
+    },
+
+    // the note -> file map for one instrument, with the extension resolved and,
+    // if minify is set, only every 2nd / 4th / 6th note kept (lowest and highest always kept)
+    _urls: function (name, ext, minify) {
+        var map = this[name];
+        if (!map || this.list.indexOf(name) === -1) throw new Error('tonejs-instruments: unknown instrument "' + name + '"');
+        var self = this;
+        var notes = Object.keys(map).sort(function (a, b) { return self._midi(a) - self._midi(b); });
+        if (minify) {
+            var minBy = notes.length >= 49 ? 6 : notes.length >= 33 ? 4 : notes.length >= 17 ? 2 : 1;
+            notes = notes.filter(function (_, i) { return i % minBy === 0 || i === notes.length - 1; });
+        }
+        var urls = {};
+        notes.forEach(function (note) { urls[note] = map[note].replace(self._mapExt, ext); });
+        return urls;
+    },
+
     load: function (arg) {
-        var t, rt, i;
-        (arg) ? t = arg: t = {};
-        t.instruments = t.instruments || this.list;
-        t.baseUrl = t.baseUrl || this.baseUrl;
-        t.onload = t.onload || this.onload;
+        var t = arg || {};
+        var instruments = t.instruments || this.list;
+        var baseUrl = t.baseUrl || this.baseUrl;
+        if (baseUrl.charAt(baseUrl.length - 1) !== '/') baseUrl += '/';
+        var ext = this._pickExt(t.ext || this.ext);
+        var minify = this.minify === true || t.minify === true;
+        var options = { onload: t.onload || this.onload, onerror: t.onerror || this.onerror };
+        var self = this;
 
-        // update extensions if arg given
-        if (t.ext) {
-            if (t.ext != this.ext) {
-                this.setExt(t.ext)
-            }
-            t.ext = this.ext
+        function make(name) {
+            var o = { urls: self._urls(name, ext, minify), baseUrl: baseUrl + name + '/' };
+            if (options.onload) o.onload = options.onload;
+            if (options.onerror) o.onerror = options.onerror;
+            return new Tone.Sampler(o);
         }
 
-        rt = {};
-
-        // if an array of instruments is passed...
-        if (Array.isArray(t.instruments)) {
-            for (i = 0; i <= t.instruments.length - 1; i++) {
-                var newT = this[t.instruments[i]];
-                //Minimize the number of samples to load
-                if (this.minify === true || t.minify === true) {
-                    var minBy = 1;
-                    if (Object.keys(newT).length >= 17) {
-                        minBy = 2
-                    }
-                    if (Object.keys(newT).length >= 33) {
-                        minBy = 4
-                    }
-                    if (Object.keys(newT).length >= 49) {
-                        minBy = 6
-                    }
-
-                    var filtered = Object.keys(newT).filter(function (_, i) {
-                        return i % minBy != 0;
-                    })
-                    filtered.forEach(function (f) {
-                        delete newT[f]
-                    })
-
-                }
-
-
-
-
-                rt[t.instruments[i]] = new Tone.Sampler(
-                    newT, {
-                        baseUrl: t.baseUrl + t.instruments[i] + "/",
-                        onload: t.onload
-                    }
-
-                )
-            }
-
-            return rt
-
-            // if a single instrument name is passed...
-        } else {
-            newT = this[t.instruments];
-
-            //Minimize the number of samples to load
-            if (this.minify === true || t.minify === true) {
-                minBy = 1;
-                if (Object.keys(newT).length >= 17) {
-                    minBy = 2
-                }
-                if (Object.keys(newT).length >= 33) {
-                    minBy = 4
-                }
-                if (Object.keys(newT).length >= 49) {
-                    minBy = 6
-                }
-
-                filtered = Object.keys(newT).filter(function (_, i) {
-                    return i % minBy != 0;
-                })
-                filtered.forEach(function (f) {
-                    delete newT[f]
-                })
-            }
-
-
-
-
-            var s = new Tone.Sampler(
-                newT, {
-                    baseUrl: t.baseUrl + t.instruments + "/",
-                    onload: t.onload
-                }
-            )
-
-            return s
+        // if an array of instruments is passed, return an object keyed by instrument name
+        if (Array.isArray(instruments)) {
+            var rt = {};
+            instruments.forEach(function (name) { rt[name] = make(name); });
+            return rt;
         }
-
+        // if a single instrument name is passed, return that Sampler
+        return make(instruments);
     },
 
     'bass-electric': {
@@ -132,6 +98,7 @@ var SampleLibrary = {
         'C#2': 'Cs2.[mp3|ogg]',
         'C#3': 'Cs3.[mp3|ogg]',
         'C#4': 'Cs4.[mp3|ogg]',
+        'C#5': 'Cs5.[mp3|ogg]',
         'E1': 'E1.[mp3|ogg]',
         'E2': 'E2.[mp3|ogg]',
         'E3': 'E3.[mp3|ogg]',
@@ -286,7 +253,7 @@ var SampleLibrary = {
         'D5': 'D5.[mp3|ogg]',
         'D#2': 'Ds2.[mp3|ogg]',
         'D#3': 'Ds3.[mp3|ogg]',
-        'D#4': 'Ds3.[mp3|ogg]',
+        'D#4': 'Ds4.[mp3|ogg]',
         'E2': 'E2.[mp3|ogg]',
         'E3': 'E3.[mp3|ogg]',
         'E4': 'E4.[mp3|ogg]',
@@ -322,7 +289,7 @@ var SampleLibrary = {
         'F#4': 'Fs4.[mp3|ogg]',
         'F#5': 'Fs5.[mp3|ogg]',
         'G3': 'G3.[mp3|ogg]',
-        'G5': 'G3.[mp3|ogg]',
+        'G5': 'G5.[mp3|ogg]',
         'G#2': 'Gs2.[mp3|ogg]',
         'G#4': 'Gs4.[mp3|ogg]',
         'G#5': 'Gs5.[mp3|ogg]',
@@ -460,7 +427,7 @@ var SampleLibrary = {
         'B4': 'B4.[mp3|ogg]',
         'B5': 'B5.[mp3|ogg]',
         'B6': 'B6.[mp3|ogg]',
-        'C7': 'C7.[mp3|ogg]',
+        'C8': 'C8.[mp3|ogg]',
         'C1': 'C1.[mp3|ogg]',
         'C2': 'C2.[mp3|ogg]',
         'C3': 'C3.[mp3|ogg]',
@@ -623,6 +590,7 @@ var SampleLibrary = {
         'E4': 'E4.[mp3|ogg]',
         'E5': 'E5.[mp3|ogg]',
         'E6': 'E6.[mp3|ogg]',
+        'G3': 'G3.[mp3|ogg]',
         'G4': 'G4.[mp3|ogg]',
         'G5': 'G5.[mp3|ogg]',
         'G6': 'G6.[mp3|ogg]'
