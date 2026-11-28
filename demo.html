@@ -56,7 +56,7 @@
     </div>
     <script type="text/javascript" src="external-js/nprogress.js"></script>
     <script type="text/javascript" src="external-js/NexusUI.js"></script>
-    <script type="text/javascript" src="external-js/Tone.js"></script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script>
     <script type="text/javascript" src="Tonejs-Instruments.js"></script>
 
     <script>
@@ -73,7 +73,7 @@
         var current
 
 
-        Tone.Buffer.on('load', function() {
+        Tone.loaded().then(function() {
             document.querySelector(".container").style.display = 'block';
             document.querySelector("#loading").style.display = 'none';
             NProgress.done();
@@ -83,7 +83,7 @@
                 if (samples.hasOwnProperty(property)) {
                     console.log(samples[property])
                     samples[property].release = .5;
-                    samples[property].toMaster();
+                    samples[property].toDestination();
                 }
             }
 
@@ -94,11 +94,10 @@
             })
 
 
-        })
-
-        Tone.Buffer.on('error', function() {
+        }, function() {
             document.querySelector("#loading").innerHTML = "I'm sorry, there has been an error loading the samples. This demo works best on on the most up-to-date version of Chrome.";
         })
+
 
 
 
@@ -122,6 +121,7 @@
         keyboardUI.on('change', function(note) {
             console.log(Tone.Frequency(note.note, "midi").toNote());
             if (note.state === true) {
+                Tone.start();
                 current.triggerAttack(Tone.Frequency(note.note, "midi").toNote());
             } else if (note.state === false) {
                 current.triggerRelease(Tone.Frequency(note.note, "midi").toNote());
